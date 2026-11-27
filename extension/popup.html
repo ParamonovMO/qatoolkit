@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body{width:280px;font:13px/1.5 system-ui,sans-serif;margin:0;padding:14px;color:#222}
+  h1{font-size:15px;margin:0 0 10px}
+  button{width:100%;padding:9px;border:0;border-radius:8px;background:#1677ff;color:#fff;font-size:14px;cursor:pointer}
+  button.off{background:#fff;border:1px solid #d9d9d9;color:#222}
+  .last{margin-top:12px;border-top:1px solid #eee;padding-top:10px}
+  .last b{font-size:12px;color:#555}
+  .last code{display:block;margin-top:6px;font:11px/1.5 Consolas,monospace;background:#f6f6f6;padding:6px;border-radius:6px;word-break:break-all}
+  .hint2{margin-top:10px;color:#888;font-size:11px}
+</style>
+</head>
+<body>
+  <h1>🔍 Selector Picker</h1>
+  <button id="toggle">Включить выбор элемента</button>
+  <div class="last" id="lastBox" hidden>
+    <b>Последний элемент:</b>
+    <code id="lastTag"></code>
+    <code id="lastBest"></code>
+  </div>
+  <div class="hint2">Кликните по элементу на странице — панель со всеми локаторами появится справа. Esc — выход.</div>
+  <script src="popup.js"></script>
+</body>
+</html>

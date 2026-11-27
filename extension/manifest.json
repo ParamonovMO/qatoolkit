@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "Selector Picker — локатор-помощник",
+  "short_name": "Selector Picker",
+  "version": "1.0.0",
+  "description": "Клик по элементу — все локаторы: CSS, XPath, id, data-testid. Проверка уникальности. Для QA и автотестировщиков.",
+  "permissions": [
+    "activeTab",
+    "storage",
+    "clipboardWrite"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Selector Picker",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
