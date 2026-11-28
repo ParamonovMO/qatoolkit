@@ -1,224 +1,338 @@
-(() => {
+/* content.js — режим выбора, генерация локаторов, панель с вкладками. */
+(function () {
+  'use strict';
+
+  const PANEL_ID = 'sp-panel';
+  const HIGHLIGHT_ID = 'sp-highlight';
+  const STORAGE_KEY = 'sp:lastPick';
+
   let active = false;
-  let highlight = null, hint = null, panel = null;
+  let highlightEl = null;
+  let panelEl = null;
+  let currentTab = 'locators'; // 'locators' | 'playwright' | 'selenium'
+  let lastLocators = [];
+  let pwAsync = false;
 
-  const cls = (n) => 'sp-' + n;
-
-  function ensureOverlay() {
-    if (!highlight) {
-      highlight = document.createElement('div');
-      highlight.className = cls('highlight');
-      hint = document.createElement('div');
-      hint.className = cls('hint');
-      hint.textContent = 'Кликните по элементу, чтобы увидеть локаторы. Esc — выход.';
-      document.documentElement.appendChild(highlight);
-      document.documentElement.appendChild(hint);
-    }
+  // ---------- Инициализация ----------
+  function ensureHighlight() {
+    if (highlightEl) return highlightEl;
+    highlightEl = document.createElement('div');
+    highlightEl.id = HIGHLIGHT_ID;
+    highlightEl.style.cssText =
+      'position:fixed;pointer-events:none;z-index:2147483646;border:2px solid #2563eb;' +
+      'background:rgba(37,99,235,.08);border-radius:2px;display:none;';
+    document.documentElement.appendChild(highlightEl);
+    return highlightEl;
   }
 
-  function moveHighlight(el) {
-    const r = el.getBoundingClientRect();
-    highlight.style.left = r.left + 'px';
-    highlight.style.top = r.top + 'px';
-    highlight.style.width = r.width + 'px';
-    highlight.style.height = r.height + 'px';
+  function ensurePanel() {
+    if (panelEl) return panelEl;
+    panelEl = document.createElement('div');
+    panelEl.id = PANEL_ID;
+    panelEl.innerHTML = `
+      <div class="sp-tabs">
+        <button class="sp-tab" data-tab="locators">Локаторы</button>
+        <button class="sp-tab" data-tab="playwright">Playwright</button>
+        <button class="sp-tab" data-tab="selenium">Selenium</button>
+        <button class="sp-close" title="Закрыть (Esc)">✕</button>
+      </div>
+      <div class="sp-body" id="sp-body"></div>
+    `;
+    panelEl.addEventListener('click', onPanelClick);
+    document.documentElement.appendChild(panelEl);
+    return panelEl;
   }
 
-  function start() {
-    if (active) return;
-    active = true;
-    ensureOverlay();
-    highlight.style.display = 'block';
-    hint.style.display = 'block';
-    document.addEventListener('mousemove', onMove, true);
-    document.addEventListener('click', onClick, true);
-    document.addEventListener('keydown', onKey, true);
-    chrome.storage.local.set({ spActive: true });
-  }
-
-  function stop() {
-    active = false;
-    if (highlight) highlight.style.display = 'none';
-    if (hint) hint.style.display = 'none';
-    if (panel) panel.remove(), panel = null;
-    document.removeEventListener('mousemove', onMove, true);
-    document.removeEventListener('click', onClick, true);
-    document.removeEventListener('keydown', onKey, true);
-    chrome.storage.local.set({ spActive: false });
-  }
-
-  function onMove(e) {
-    const el = document.elementFromPoint(e.clientX, e.clientY);
-    if (el && el !== highlight && el !== hint) moveHighlight(el);
-  }
-
-  function onKey(e) {
-    if (e.key === 'Escape') { e.stopPropagation(); stop(); }
-  }
-
-  function onClick(e) {
-    e.preventDefault();
-    e.stopPropagation();
-    const el = document.elementFromPoint(e.clientX, e.clientY);
-    if (el) showPanel(el);
-  }
-
-  // ---------- генерация локаторов ----------
-
-  const cssUnique = (sel) => {
-    try { return document.querySelectorAll(sel).length === 1; } catch { return false; }
-  };
-  const xpathUnique = (xp) => {
+  // ---------- Логика выбора ----------
+  // >>> ВСТАВИТЬ СЮДА ВАШУ ФУНКЦИЮ generateLocators(el) — она должна вернуть
+  // массив вида [{ kind, value, unique }, ...].
+  // Ниже — минимальная заглушка, если у вас её нет в этом файле:
+  function generateLocators(el) {
+  const out = [];
+  const push = (kind, value) => {
+    if (!value) return;
+    let unique = false;
     try {
-      return document.evaluate('count(' + xp + ')', document, null,
-        XPathResult.NUMBER_TYPE, null).numberValue === 1;
-    } catch { return false; }
-  };
-  const nth = (el) => {
-    let i = 1, s = el;
-    while ((s = s.previousElementSibling)) if (s.tagName === el.tagName) i++;
-    return i;
+      if (kind.startsWith('xpath')) {
+        const r = document.evaluate(
+          'count(' + value + ')',
+          document,
+          null,
+          XPathResult.NUMBER_TYPE,
+          null
+        );
+        unique = r.numberValue === 1;
+      } else {
+        unique = document.querySelectorAll(value).length === 1;
+      }
+    } catch (e) {
+      unique = false;
+    }
+    // Оставляем только уникальные
+    if (unique) out.push({ kind, value, unique: true });
   };
 
-  function shortCss(el) {
-    const cands = [];
-    if (el.id) cands.push('#' + CSS.escape(el.id));
-    if (el.hasAttribute('data-testid')) cands.push('[data-testid="' + el.getAttribute('data-testid') + '"]');
-    if (el.name) cands.push('[name="' + el.name + '"]');
-    if (el.tagName === 'INPUT' && el.getAttribute('type')) cands.push(el.tagName.toLowerCase() + '[type="' + el.getAttribute('type') + '"]');
-    if (el.classList.length) cands.push(el.tagName.toLowerCase() + '.' + [...el.classList].map(CSS.escape).join('.'));
-    for (const c of cands) if (cssUnique(c)) return c;
-    // подъём по DOM до первого уникального предка
-    let parts = [], node = el;
-    while (node && node !== document.body) {
-      parts.unshift(node.tagName.toLowerCase() + ':nth-of-type(' + nth(node) + ')');
-      node = node.parentElement;
-      if (node && node !== document.body) {
-        const sel = node.tagName.toLowerCase() + parts.join(' > ');
-        // уникален ли предок с частью пути до цели?
-        if (cssUnique(sel) ) { parts.unshift(node.tagName.toLowerCase() + ':nth-of-type(' + nth(node) + ')'); break; }
-      }
-    }
-    let sel = parts.join(' > ');
-    if (node && node !== document.body) sel = node.tagName.toLowerCase() + ' ' + sel;
-    else if (node === document.body) sel = 'body ' + sel;
-    return cssUnique(sel) ? sel : null;
+  const testid = el.getAttribute('data-testid');
+  if (testid) push('data-testid', testid);
+
+  if (el.id) push('id', el.id);
+
+  if (el.getAttribute('name')) push('name', el.getAttribute('name'));
+
+  if (el.getAttribute('aria-label')) push('aria-label', el.getAttribute('aria-label'));
+
+  const tag = el.tagName.toLowerCase();
+
+  if (el.classList.length) {
+    push('css-short', tag + '.' + [...el.classList].map((c) => CSS.escape(c)).join('.'));
   }
 
-  function fullCss(el) {
+  push('css-full', buildCssPath(el));
+
+  const text = (el.textContent || '').trim();
+  if (text && text.length < 80 && !text.includes("'") && !text.includes('"')) {
+    push('xpath-text', `//${tag}[text()="${text}"]`);
+  }
+
+  // xpath-abs больше не генерируем
+
+  return out; // уже только уникальные
+}
+
+  function buildCssPath(el) {
     const parts = [];
-    let node = el;
-    while (node && node !== document.documentElement) {
-      parts.unshift(node.tagName.toLowerCase() + ':nth-of-type(' + nth(node) + ')');
-      node = node.parentElement;
+    while (el && el.nodeType === 1 && el !== document.documentElement) {
+      let part = el.tagName.toLowerCase();
+      if (el.id) {
+        part = '#' + CSS.escape(el.id);
+        parts.unshift(part);
+        break;
+      }
+      const parent = el.parentElement;
+      if (parent) {
+        const same = [...parent.children].filter((c) => c.tagName === el.tagName);
+        if (same.length > 1) part += `:nth-of-type(${same.indexOf(el) + 1})`;
+      }
+      parts.unshift(part);
+      el = el.parentElement;
     }
     return parts.join(' > ');
   }
 
-  function xpathByText(el) {
-    const text = (el.childNodes.length && [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join(' ')) || '';
-    if (!text) return null;
-    const q = text.includes('"') && text.includes("'") ? null : (text.includes('"') ? "'" : '"');
-    if (!q) return null; // XPath 1.0 не умеет экранировать обе кавычки в литерале
-    const short = text.length <= 60 ? text : text.slice(0, 57) + '...';
-    if (short !== text) return '//'+el.tagName.toLowerCase()+'[contains(text(),' + q + short.replace(/'/g, "\\'") + q + ')]';
-    return '//' + el.tagName.toLowerCase() + '[text()=' + q + text + q + ']';
+  // ---------- Рендер ----------
+  function setTab(tab) {
+    currentTab = tab;
+    if (!panelEl) return;
+    panelEl.querySelectorAll('.sp-tab').forEach((b) => {
+      b.classList.toggle('active', b.dataset.tab === tab);
+    });
+    renderBody();
   }
 
-  function absXpath(el) {
-    const parts = [];
-    let node = el;
-    while (node && node !== document.documentElement) {
-      parts.unshift('/' + node.tagName.toLowerCase() + '[' + nth(node) + ']');
-      node = node.parentElement;
+  function renderBody() {
+    const body = panelEl && panelEl.querySelector('#sp-body');
+    if (!body) return;
+    body.innerHTML = '';
+
+    if (currentTab === 'locators') {
+      body.appendChild(renderLocatorsTab(lastLocators));
+    } else if (currentTab === 'playwright') {
+      body.appendChild(renderCodeTab('playwright'));
+    } else if (currentTab === 'selenium') {
+      body.appendChild(renderCodeTab('selenium'));
     }
-    return '/html' + parts.join('');
   }
 
-  function buildLocators(el) {
-    const out = [];
-    const push = (label, value) => { if (value) out.push({ label, value }); };
-    if (el.id) push('id', '#' + CSS.escape(el.id));
-    if (el.hasAttribute('data-testid')) push('data-testid', '[data-testid="' + el.getAttribute('data-testid') + '"]');
-    if (el.name) push('name', '[name="' + el.name + '"]');
-    if (el.getAttribute('aria-label')) push('aria-label', '[aria-label="' + el.getAttribute('aria-label') + '"]');
-    const sc = shortCss(el);
-    if (sc) push('CSS (короткий)', sc);
-    push('CSS (полный)', fullCss(el));
-    const xt = xpathByText(el);
-    if (xt) push('XPath (текст)', xt);
-    push('XPath (абс.)', absXpath(el));
-    return out.map(l => ({ ...l, unique: l.label.startsWith('XPath') ? xpathUnique(l.value) : cssUnique(l.value) }));
+  function renderLocatorsTab(locators) {
+    const wrap = document.createElement('div');
+    if (!locators.length) {
+      wrap.textContent = 'Нет локаторов';
+      return wrap;
+    }
+    locators.forEach((loc) => {
+      const row = document.createElement('div');
+      row.className = 'sp-row';
+      const badge = document.createElement('span');
+      badge.className = 'sp-badge ' + (loc.unique ? 'ok' : 'bad');
+      badge.textContent = loc.unique ? 'уникален' : 'не уникален';
+      const kind = document.createElement('span');
+      kind.className = 'sp-kind';
+      kind.textContent = loc.kind;
+      const code = document.createElement('code');
+      code.textContent = loc.value;
+      const btn = document.createElement('button');
+      btn.className = 'sp-copy';
+      btn.textContent = 'Копировать';
+      btn.addEventListener('click', () => copyText(loc.value));
+      row.append(badge, kind, code, btn);
+      wrap.appendChild(row);
+    });
+    return wrap;
   }
 
-  // ---------- панель ----------
+  function renderCodeTab(framework) {
+    const wrap = document.createElement('div');
+    const res = window.SelectorSnippets.buildSnippets(lastLocators, framework, {
+      async: pwAsync,
+    });
+
+    if (framework === 'playwright') {
+      const cb = document.createElement('label');
+      cb.className = 'sp-checkbox';
+      cb.innerHTML = `<input type="checkbox" ${pwAsync ? 'checked' : ''}> async API`;
+      cb.querySelector('input').addEventListener('change', (e) => {
+        pwAsync = e.target.checked;
+        renderBody();
+      });
+      wrap.appendChild(cb);
+    }
+
+    if (res.warning) {
+      const warn = document.createElement('div');
+      warn.className = 'sp-warning';
+      warn.textContent = '⚠ ' + res.warning;
+      wrap.appendChild(warn);
+    }
+
+    if (res.header) {
+      wrap.appendChild(renderCodeBlock('Импорты', res.header));
+    }
+
+    res.lines.forEach(([title, code]) => {
+      wrap.appendChild(renderCodeBlock(title, code));
+    });
+
+    const allBtn = document.createElement('button');
+    allBtn.className = 'sp-copy-all';
+    allBtn.textContent = 'Скопировать всё';
+    allBtn.addEventListener('click', () => {
+      const all = [res.header, ...res.lines.map(([, c]) => c)].filter(Boolean).join('\n\n');
+      copyText(all);
+    });
+    wrap.appendChild(allBtn);
+
+    return wrap;
+  }
+
+  function renderCodeBlock(title, code) {
+    const block = document.createElement('div');
+    block.className = 'sp-code-block';
+    const head = document.createElement('div');
+    head.className = 'sp-code-head';
+    head.textContent = title;
+    const btn = document.createElement('button');
+    btn.className = 'sp-copy';
+    btn.textContent = 'Копировать';
+    btn.addEventListener('click', () => copyText(code));
+    head.appendChild(btn);
+    const pre = document.createElement('pre');
+    pre.textContent = code;
+    block.append(head, pre);
+    return block;
+  }
 
   function copyText(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
-    } else fallbackCopy(text);
+    } else {
+      fallbackCopy(text);
+    }
   }
+
   function fallbackCopy(text) {
     const ta = document.createElement('textarea');
-    ta.value = text; document.body.appendChild(ta);
-    ta.select(); document.execCommand('copy'); ta.remove();
-  }
-
-  function showPanel(el) {
-    if (panel) panel.remove();
-    panel = document.createElement('div');
-    panel.className = cls('panel');
-    const locs = buildLocators(el);
-    const tag = el.tagName.toLowerCase() + (el.id ? '#' + el.id : '');
-    let html = '<header><b>🔍 ' + tag + '</b><button class="' + cls('close') + '">✕</button></header>';
-    html += '<button class="' + cls('copyall') + '">Скопировать всё</button>';
-    if (!locs.length) html += '<div class="' + cls('empty') + '">Локаторы не найдены</div>';
-    for (const l of locs) {
-      html += '<div class="' + cls('row') + '">'
-        + '<span class="' + cls('label') + '">' + l.label + '</span>'
-        + '<code class="' + cls('code') + '">' + l.value.replace(/</g, '&lt;') + '</code>'
-        + '<span class="' + cls('badge') + (l.unique ? ' ok' : ' dup') + '">' + (l.unique ? 'уникален' : 'не уник.') + '</span>'
-        + '<button class="' + cls('copy') + '">Копировать</button>'
-        + '</div>';
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;left:-9999px;';
+    document.documentElement.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+    } finally {
+      ta.remove();
     }
-    panel.innerHTML = html;
-    document.documentElement.appendChild(panel);
-
-    panel.querySelector('.' + cls('close')).onclick = () => { panel.remove(); panel = null; };
-    panel.querySelector('.' + cls('copyall')).onclick = () => {
-      const all = locs.map(l => l.label + ': ' + l.value + (l.unique ? '  (уникален)' : '  (НЕ уникален)')).join('\n');
-      copyText(all);
-      panel.querySelector('.' + cls('copyall')).textContent = 'Скопировано ✓';
-    };
-    panel.querySelectorAll('.' + cls('copy')).forEach((btn, i) => {
-      btn.onclick = (ev) => {
-        copyText(locs[i].value);
-        const old = btn.textContent; btn.textContent = '✓';
-        setTimeout(() => { btn.textContent = old; }, 800);
-      };
-    });
-
-    const tagFull = el.tagName.toLowerCase() + (el.id ? '#' + el.id : '');
-    const best = locs.find(l => l.unique) || null;
-    chrome.storage.local.set({
-      spLast: {
-        tag: tagFull,
-        best: best ? best.label + ': ' + best.value : null,
-        all: locs.map(l => l.label + ': ' + l.value).join('\n'),
-        url: location.href
-      }
-    });
   }
 
-  chrome.runtime.onMessage.addListener((msg, _s, send) => {
-    if (msg && msg.type === 'SP_TOGGLE') {
-      active ? stop() : start();
-      send({ active });
-    } else if (msg && msg.type === 'SP_STATE') {
-      send({ active });
+  // ---------- Обработчики ----------
+  function onPanelClick(e) {
+    const tabBtn = e.target.closest('.sp-tab');
+    if (tabBtn) {
+      setTab(tabBtn.dataset.tab);
+      return;
+    }
+    if (e.target.closest('.sp-close')) {
+      stop();
+    }
+  }
+
+  function onMouseMove(e) {
+    if (!active) return;
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    if (!el || el === highlightEl || panelEl && panelEl.contains(el)) return;
+    const h = ensureHighlight();
+    const r = el.getBoundingClientRect();
+    h.style.display = 'block';
+    h.style.left = r.left + 'px';
+    h.style.top = r.top + 'px';
+    h.style.width = r.width + 'px';
+    h.style.height = r.height + 'px';
+  }
+
+  function onClick(e) {
+    if (!active) return;
+    if (panelEl && panelEl.contains(e.target)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    if (!el) return;
+    lastLocators = generateLocators(el);
+    // сохранить для popup
+    try {
+      chrome.storage?.local?.set({ [STORAGE_KEY]: { locators: lastLocators } });
+    } catch (_) {}
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ locators: lastLocators }));
+    } catch (_) {}
+    ensurePanel();
+    panelEl.style.display = 'block';
+    setTab(currentTab || 'locators');
+    ensureHighlight().style.display = 'none';
+  }
+
+  function onKey(e) {
+    if (e.key === 'Escape') stop();
+  }
+
+  function start() {
+    active = true;
+    ensureHighlight();
+    document.addEventListener('mousemove', onMouseMove, true);
+    document.addEventListener('click', onClick, true);
+    document.addEventListener('keydown', onKey, true);
+  }
+
+  function stop() {
+    active = false;
+    document.removeEventListener('mousemove', onMouseMove, true);
+    document.removeEventListener('click', onClick, true);
+    document.removeEventListener('keydown', onKey, true);
+    if (highlightEl) highlightEl.style.display = 'none';
+    if (panelEl) panelEl.style.display = 'none';
+  }
+
+  // ---------- Сообщения из popup ----------
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg && msg.type === 'sp:start') {
+      start();
+      sendResponse({ ok: true });
+    } else if (msg && msg.type === 'sp:stop') {
+      stop();
+      sendResponse({ ok: true });
+    } else if (msg && msg.type === 'sp:getLast') {
+      sendResponse({ locators: lastLocators });
     }
     return true;
   });
 
-  window.addEventListener('beforeunload', () => chrome.storage.local.set({ spActive: false }));
+  // Экспорт для отладки
+  window.__selectorPicker = { start, stop, generateLocators };
 })();

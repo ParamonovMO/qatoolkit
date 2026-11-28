@@ -1,21 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "Selector Picker — локатор-помощник",
-  "short_name": "Selector Picker",
-  "version": "1.0.0",
-  "description": "Клик по элементу — все локаторы: CSS, XPath, id, data-testid. Проверка уникальности. Для QA и автотестировщиков.",
-  "permissions": [
-    "activeTab",
-    "storage",
-    "clipboardWrite"
-  ],
-  "icons": {
-    "16": "icons/icon16.png",
-    "48": "icons/icon48.png",
-    "128": "icons/icon128.png"
-  },
+  "name": "Selector Picker",
+  "version": "1.1.0",
+  "description": "Клик по элементу — все локаторы (CSS, XPath, id, data-testid) с проверкой уникальности + готовый код для Selenium / Playwright.",
+  "permissions": ["activeTab", "storage", "clipboardWrite", "scripting"],
   "action": {
-    "default_title": "Selector Picker",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
@@ -23,17 +12,16 @@
       "128": "icons/icon128.png"
     }
   },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
   "content_scripts": [
     {
-      "matches": [
-        "<all_urls>"
-      ],
-      "js": [
-        "content.js"
-      ],
-      "css": [
-        "content.css"
-      ],
+      "matches": ["<all_urls>"],
+      "js": ["snippets.js", "content.js"],
+      "css": ["content.css"],
       "run_at": "document_idle"
     }
   ]

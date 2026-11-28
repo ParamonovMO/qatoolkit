@@ -1,27 +1,133 @@
 <!doctype html>
-<html>
-<head>
-<meta charset="utf-8">
-<style>
-  body{width:280px;font:13px/1.5 system-ui,sans-serif;margin:0;padding:14px;color:#222}
-  h1{font-size:15px;margin:0 0 10px}
-  button{width:100%;padding:9px;border:0;border-radius:8px;background:#1677ff;color:#fff;font-size:14px;cursor:pointer}
-  button.off{background:#fff;border:1px solid #d9d9d9;color:#222}
-  .last{margin-top:12px;border-top:1px solid #eee;padding-top:10px}
-  .last b{font-size:12px;color:#555}
-  .last code{display:block;margin-top:6px;font:11px/1.5 Consolas,monospace;background:#f6f6f6;padding:6px;border-radius:6px;word-break:break-all}
-  .hint2{margin-top:10px;color:#888;font-size:11px}
-</style>
-</head>
-<body>
-  <h1>🔍 Selector Picker</h1>
-  <button id="toggle">Включить выбор элемента</button>
-  <div class="last" id="lastBox" hidden>
-    <b>Последний элемент:</b>
-    <code id="lastTag"></code>
-    <code id="lastBest"></code>
-  </div>
-  <div class="hint2">Кликните по элементу на странице — панель со всеми локаторами появится справа. Esc — выход.</div>
-  <script src="popup.js"></script>
-</body>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <title>Selector Picker</title>
+    <style>
+      body {
+        width: 560px;
+        margin: 0;
+        font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        color: #111;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 12px;
+        border-bottom: 1px solid #e5e7eb;
+      }
+      header h1 { font-size: 14px; margin: 0; }
+      header .spacer { margin-left: auto; }
+      button.sp-primary {
+        background: #2563eb;
+        color: #fff;
+        border: none;
+        padding: 6px 10px;
+        border-radius: 6px;
+        cursor: pointer;
+        font: inherit;
+      }
+      button.sp-primary:hover { background: #1d4ed8; }
+      button.sp-secondary {
+        background: #fff;
+        border: 1px solid #d1d5db;
+        padding: 6px 10px;
+        border-radius: 6px;
+        cursor: pointer;
+        font: inherit;
+      }
+      .tabs {
+        display: flex;
+        gap: 4px;
+        padding: 8px 12px 0;
+        border-bottom: 1px solid #e5e7eb;
+      }
+      .tab {
+        border: 1px solid transparent;
+        background: transparent;
+        padding: 6px 10px;
+        border-radius: 6px 6px 0 0;
+        cursor: pointer;
+        font: inherit;
+        color: #374151;
+      }
+      .tab.active {
+        background: #eef2ff;
+        color: #1e3a8a;
+        border-color: #e5e7eb;
+        border-bottom-color: #fff;
+      }
+      .body { padding: 10px 12px 14px; }
+      /* стили для блоков кода и строк локаторов — те же, что в content.css */
+      .sp-row {
+        display: grid;
+        grid-template-columns: auto auto 1fr auto;
+        gap: 8px;
+        align-items: center;
+        padding: 6px 0;
+        border-bottom: 1px dashed #f0f0f0;
+      }
+      .sp-row:last-child { border-bottom: none; }
+      .sp-kind { font-size: 11px; color: #6b7280; text-transform: uppercase; }
+      .sp-row code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        background: #f9fafb;
+        padding: 2px 6px;
+        border-radius: 4px;
+        overflow-wrap: anywhere;
+      }
+      .sp-badge { font-size: 11px; padding: 2px 6px; border-radius: 999px; white-space: nowrap; }
+      .sp-badge.ok { background: #dcfce7; color: #166534; }
+      .sp-badge.bad { background: #fee2e2; color: #991b1b; }
+      .sp-code-block { margin-bottom: 10px; border: 1px solid #e5e7eb; border-radius: 6px; overflow: hidden; }
+      .sp-code-head {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 4px 8px; background: #f9fafb; border-bottom: 1px solid #e5e7eb;
+        font-size: 12px; color: #374151;
+      }
+      .sp-code-block pre {
+        margin: 0; padding: 8px 10px; background: #0f172a; color: #e2e8f0;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px; line-height: 1.45; overflow-x: auto; white-space: pre;
+      }
+      .sp-warning {
+        margin-bottom: 10px; padding: 8px 10px; border-radius: 6px;
+        background: #fffbeb; color: #92400e; border: 1px solid #fde68a; font-size: 12px;
+      }
+      .sp-copy, .sp-copy-all {
+        border: 1px solid #d1d5db; background: #fff; color: #111;
+        font: inherit; font-size: 12px; padding: 3px 8px; border-radius: 4px; cursor: pointer;
+      }
+      .sp-copy-all {
+        display: block; width: 100%; margin-top: 6px; padding: 8px;
+        background: #2563eb; color: #fff; border-color: #2563eb;
+      }
+      .sp-copy-all:hover { background: #1d4ed8; }
+      .sp-checkbox { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #374151; margin-bottom: 10px; }
+      .empty { padding: 20px; text-align: center; color: #6b7280; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Selector Picker</h1>
+      <div class="spacer"></div>
+      <button id="btn-start" class="sp-primary">Включить выбор элемента</button>
+      <button id="btn-stop" class="sp-secondary">Стоп</button>
+    </header>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="locators">Локаторы</button>
+      <button class="tab" data-tab="playwright">Playwright</button>
+      <button class="tab" data-tab="selenium">Selenium</button>
+    </div>
+
+    <div class="body" id="body">
+      <div class="empty">Кликните «Включить выбор элемента» и выберите элемент на странице.</div>
+    </div>
+
+    <script src="snippets.js"></script>
+    <script src="popup.js"></script>
+  </body>
 </html>
