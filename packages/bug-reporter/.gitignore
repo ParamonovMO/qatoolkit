@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Сгенерированные отчёты — в репозиторий не кладём
+reports/
+
+# Системный мусор
+.DS_Store
+Thumbs.db

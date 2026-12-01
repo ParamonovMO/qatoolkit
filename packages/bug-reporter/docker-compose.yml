@@ -1,0 +1,9 @@
+services:
+  bug-report-server:
+    build: ./server
+    container_name: bug-report-collector
+    ports:
+      - "8765:8765"
+    volumes:
+      - ./reports:/app/reports
+    restart: unless-stopped
