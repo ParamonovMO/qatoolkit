@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { width: 520px; font-family: sans-serif; padding: 10px; }
+    .row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+    button { padding: 6px 12px; cursor: pointer; }
+    button[disabled] { cursor: default; opacity: 0.55; }
+    textarea {
+      width: 100%; height: 300px; font-size: 12px;
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+      box-sizing: border-box;
+    }
+    #status { color: #2e7d32; min-height: 18px; font-size: 12px; margin-top: 6px; }
+    #status.error { color: #c62828; }
+    #status.rec { color: #c62828; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <div class="row">
+    <button id="start">● Начать запись</button>
+    <button id="stop" disabled>■ Остановить</button>
+    <button id="clear" disabled>Очистить</button>
+  </div>
+  <div class="row">
+    <button id="copy" disabled>Копировать</button>
+    <button id="download" disabled>Скачать .py</button>
+  </div>
+  <div id="status"></div>
+  <textarea id="preview" readonly placeholder="Код появится здесь"></textarea>
+  <script src="selectors.js"></script>
+  <script src="generator.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
