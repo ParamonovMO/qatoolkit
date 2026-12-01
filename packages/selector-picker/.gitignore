@@ -1,0 +1,7 @@
+*.zip
+allure-results/
+__pycache__/
+.DS_Store
+Thumbs.db
+.venv/
+node_modules/
