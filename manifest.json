@@ -1,0 +1,75 @@
+{
+  "manifest_version": 3,
+  "name": "QA Toolkit",
+  "version": "1.0.0",
+  "description": "Баг-репорты, запись сценариев и подбор локаторов в одном расширении.",
+  "permissions": [
+    "activeTab",
+    "tabs",
+    "scripting",
+    "webRequest",
+    "storage",
+    "clipboardWrite"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "action": {
+    "default_popup": "popup/index.html",
+    "default_icon": {
+      "16": "packages/selector-picker/extension/icons/icon16.png",
+      "48": "packages/selector-picker/extension/icons/icon48.png",
+      "128": "packages/selector-picker/extension/icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "packages/selector-picker/extension/icons/icon16.png",
+    "48": "packages/selector-picker/extension/icons/icon48.png",
+    "128": "packages/selector-picker/extension/icons/icon128.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "packages/bug-reporter/extension/content_main.js",
+        "packages/test-case-recorder/extension/selectors.js",
+        "packages/test-case-recorder/extension/content_main.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "packages/bug-reporter/extension/content.js",
+        "packages/test-case-recorder/extension/content.js"
+      ],
+      "run_at": "document_start",
+      "world": "ISOLATED",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "packages/selector-picker/extension/snippets.js",
+        "packages/selector-picker/extension/content.js"
+      ],
+      "css": [
+        "packages/selector-picker/extension/content.css"
+      ],
+      "run_at": "document_idle",
+      "world": "ISOLATED",
+      "all_frames": false
+    }
+  ]
+}

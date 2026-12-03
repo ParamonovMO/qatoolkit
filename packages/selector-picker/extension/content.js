@@ -330,7 +330,6 @@
     } else if (msg && msg.type === 'sp:getLast') {
       sendResponse({ locators: lastLocators });
     }
-    return true;
   });
 
   // Экспорт для отладки

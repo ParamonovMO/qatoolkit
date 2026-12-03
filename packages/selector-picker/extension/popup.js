@@ -15,7 +15,7 @@ async function sendToActiveTab(type, { closePopup = false } = {}) {
   if (!tab || !tab.id) return;
   try {
     await chrome.tabs.sendMessage(tab.id, { type });
-    if (closePopup) window.close(); // ← закрываем попап после успеха
+    if (closePopup) window.top.close(); // ← закрываем попап после успеха
   } catch (e) {
     console.warn('[Selector Picker] не удалось отправить сообщение:', e.message);
     alert(

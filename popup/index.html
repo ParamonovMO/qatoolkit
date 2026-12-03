@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QA Toolkit</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>QA Toolkit</h1>
+    <nav role="tablist" aria-label="Инструменты QA">
+      <button type="button" role="tab" id="bug-reporter-tab" aria-controls="bug-reporter" aria-selected="true" tabindex="0">Баг-репорт</button>
+      <button type="button" role="tab" id="test-case-recorder-tab" aria-controls="test-case-recorder" aria-selected="false" tabindex="-1">Запись сценария</button>
+      <button type="button" role="tab" id="selector-picker-tab" aria-controls="selector-picker" aria-selected="false" tabindex="-1">Локаторы</button>
+    </nav>
+  </header>
+  <main>
+    <section role="tabpanel" id="bug-reporter" aria-labelledby="bug-reporter-tab">
+      <iframe title="Баг-репорт" data-page="../packages/bug-reporter/extension/popup.html"></iframe>
+    </section>
+    <section role="tabpanel" id="test-case-recorder" aria-labelledby="test-case-recorder-tab" hidden>
+      <iframe title="Запись сценария" data-page="../packages/test-case-recorder/extension/popup.html"></iframe>
+    </section>
+    <section role="tabpanel" id="selector-picker" aria-labelledby="selector-picker-tab" hidden>
+      <iframe title="Локаторы" data-page="../packages/selector-picker/extension/popup.html"></iframe>
+    </section>
+  </main>
+</body>
+</html>
